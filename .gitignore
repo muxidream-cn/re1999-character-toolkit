@@ -1,0 +1,69 @@
+# 环境
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# 密钥与配置（绝不提交）
+.env
+.env.*
+!.env.example
+configs/*.local.yaml
+
+# 模型权重（体积大 + 许可约束，不入库）
+models/
+*.ckpt
+*.safetensors
+*.onnx
+*.bin
+*.pt
+*.pth
+
+# 数据集与产出
+data/images/*
+!data/images/README.md
+artifacts/
+*.tar.xz
+*.tar.gz
+
+# HF 缓存
+.cache/
+hf_cache/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# 第三方 CG 数据（体积大，且来自第三方，不随仓库分发）
+data/vendor_cg/
+data/raw/
+data/annotations_bak-*/
+
+# 本地运行态 / 复核素材（体积大或含个人信息，不入库）
+data/recognition.db*
+_review/
+_noface_test/
+web/backup/
+.workbuddy/
+
+# PyTorch 编译缓存
+torchinductor_*/
+tmp*/
+
+# 前端（Vite + Vue 3 + TS）
+web/node_modules/
+web/dist/
+web/.npm-cache/
+web/.pnpm-store/
+web/_*.log
+web/_*.log.err
+data/annotations/*.bak-*
+
+# 开源整理：归档的爬虫/清洗脚本与个人数据（本地保留，不随仓库分发）
+archive/
+release/
+reports.local/
+data/training/

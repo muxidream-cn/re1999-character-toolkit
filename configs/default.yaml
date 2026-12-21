@@ -1,0 +1,58 @@
+# 角色识别配置
+#
+# 版本信息必须随改动更新。encoder / 预处理 / 裁剪模式任一变化，
+# 都必须重建索引，否则新旧数据混用会导致结果不可解释。
+
+project_root: .
+
+data:
+  # 图片根目录：images/{category}/{source}/...
+  images: data/images
+
+encoder:
+  # 可选: ccip / dinov2
+  # ccip  : 专为「是否同一动漫角色」训练，有官方阈值，推荐
+  # dinov2: 通用视觉特征，作对照组
+  name: ccip
+  model: ccip-caformer-24-randaug-pruned
+  # 输入尺寸，CCIP 默认 384
+  size: 384
+  # 归一化后向量维度（ccip 由模型决定，dinov2-base 为 768）
+  # 仅 ccip 使用差异度模式时不落盘向量
+  score_type: difference_lower_better   # ccip 用差异度；dinov2 用 cosine_higher_better
+  # 官方阈值，来自 imgutils.metrics.ccip_default_threshold(model)
+  # 注意：这是「差异度」阈值，判定方向为 score < threshold 才是同一角色
+  threshold: 0.178475
+
+detect:
+  # 头部检测。首期已实测有 +17 个百分点收益，默认开启
+  enabled: true
+  model: head_detect_v2.0_s_yv11
+  # profile_head_crop：在头部框基础上外扩，保留头发与肩部
+  # 单纯紧贴头部会切掉发型/服装等身份线索
+  pad_x_ratio: 0.35
+  pad_top_ratio: 0.35
+  pad_bottom_ratio: 0.55
+  # 未检出头部时回退整图
+  fallback_whole: true
+
+index:
+  # 特征库位置（build_index_all.py 的输出；服务优先读 artifacts/index_all）
+  dir: artifacts/index_all
+  # 只收录角色图片数不少于该值的角色？
+  # 注意：false —— 参考库收录所有角色，否则新角色无法被识别。
+  # 该阈值只用于【评估时过滤角色】，不用于建库。
+  min_images_for_eval: 5
+
+# 审批库重训模型（scripts/train_release.py 一键训练的最终产物）
+# 线上直接读 release/review_embeddings.f32 + review_labels.json + manifest.json；
+# 缺失/编码器不匹配时自动回退到 index_all。兼容旧目录 artifacts/review_model。
+review_model:
+  enabled: true
+  dir: release
+
+predict:
+  # 返回的候选数
+  top_k: 3
+  # 是否同时返回最相似的参考图
+  return_matched_image: true

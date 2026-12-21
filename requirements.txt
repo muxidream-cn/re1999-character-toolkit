@@ -1,0 +1,20 @@
+# 依赖清单（Python 3.12）
+
+# --- Web / API ---
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+pydantic>=2.7
+pyyaml>=6.0
+
+# --- 视觉与模型（ONNX 推理） ---
+dghs-imgutils>=0.19.0          # CCIP 特征与头部检测封装
+timm>=1.0.0
+huggingface-hub>=0.30.0
+onnxruntime>=1.20
+numpy>=2.0
+pillow>=11.0
+
+# --- 训练与评估 ---
+scikit-learn>=1.5
+joblib>=1.4

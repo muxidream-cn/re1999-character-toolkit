@@ -1,0 +1,40 @@
+{
+  "version": "0.1.0",
+  "generatedAt": "2026-12-21T14:30:49.239Z",
+  "totalBytes": 204912407,
+  "model": {
+    "encoder": "ccip-caformer-24-randaug-pruned",
+    "dim": 768,
+    "nVectors": 3249,
+    "threshold": 0.178475,
+    "builtAt": "2026-12-21T22:14:52",
+    "headModel": "head_detect_v2.0_s",
+    "ccipSize": 384
+  },
+  "files": [
+    {
+      "path": "models/head_detect_v2.0_s/model.onnx",
+      "url": "https://hf-mirror.com/deepghs/anime_head_detection/resolve/06604feee81983792a57c21081e539c0ae229833/head_detect_v2.0_s/model.onnx",
+      "bytes": 44585386,
+      "sha256": "6679f9b71192298bbf174d82e9e5581c3237b0c3dc67deace7cdbf686b070a00"
+    },
+    {
+      "path": "models/ccip-caformer-24-randaug-pruned/model_feat.onnx",
+      "url": "https://hf-mirror.com/deepghs/ccip_onnx/resolve/eb2acdd29af1703388d3d0c04221add322bc9110/ccip-caformer-24-randaug-pruned/model_feat.onnx",
+      "bytes": 150248245,
+      "sha256": "4ea118d16496274f4f6e08d3afc768cc592389e8f7f32f8732ce2215c228ac5f"
+    },
+    {
+      "path": "review_model/review_embeddings.f32",
+      "url": "https://github.com/muxidream-cn/re1999-character-toolkit/releases/download/v0.1.0/review_embeddings.f32",
+      "bytes": 9980928,
+      "sha256": "b47f528d9c9d26475b6d47f23a843dbd2aea47dc17cfa171c94b578b8771258c"
+    },
+    {
+      "path": "review_model/review_labels.json",
+      "url": "https://github.com/muxidream-cn/re1999-character-toolkit/releases/download/v0.1.0/review_labels.json",
+      "bytes": 97848,
+      "sha256": "40e531ad90f257cf604214250a081efbda9b78f93ecd5a0bc996fc451866fd2d"
+    }
+  ]
+}

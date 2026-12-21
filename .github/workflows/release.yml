@@ -1,0 +1,64 @@
+# 模型清单 / 巡检报告 / 训练结果随 tag 发布
+#
+# 触发：推送 v* tag（tag 必须等于根目录 package.json 的 version）。
+# 发布内容：manifest.json、report.md、metrics.json、predictions.json，
+# Release 说明取自 CHANGELOG.md 对应版本段落。
+#
+# 模型二进制不随仓库分发：
+#   - ONNX 的下载地址写在 manifest 中（HuggingFace 固定提交）；
+#   - 识别模型文件（review_embeddings.f32 / review_labels.json）在 Release
+#     创建后由维护者本地执行 `python scripts/build_model_pack.py --upload v<版本号>`
+#     上传到该 Release；模型元信息已并入 manifest.json 的 model 字段。
+#
+# 权限：仅需 contents: write（默认 GITHUB_TOKEN），无需额外 secrets。
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  web:
+    name: Web build check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install and build
+        working-directory: web
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          npm run build
+
+  release:
+    name: Publish release assets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Prepare release
+        run: |
+          python scripts/prepare_release.py \
+            --tag "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --out release \
+            --notes-out release-notes.md
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release/* \
+            --title "${GITHUB_REF_NAME}" \
+            --notes-file release-notes.md \
+            --verify-tag
