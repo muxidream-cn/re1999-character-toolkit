@@ -25,38 +25,6 @@ os.environ.setdefault("HF_HOME", str(PROJECT_ROOT / "hf_cache"))
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 
 
-def _tune_onnx_sessions() -> None:
-    """限制 ORT 线程数并关闭 CPU memory arena，避免长跑后 RSS 只涨不降。
-
-    只改进程内 imgutils 的 session 工厂，不改 .venv 文件；可用
-    RE1999_ORT_THREADS 调整线程数（默认 4）。
-    """
-    try:
-        import imgutils.utils.onnxruntime as ort_utils
-        from onnxruntime import GraphOptimizationLevel, InferenceSession, SessionOptions
-    except Exception:
-        return
-    original = getattr(ort_utils, "_open_onnx_model", None)
-    if original is None or getattr(original, "_re1999_tuned", False):
-        return
-
-    def _open_onnx_model(ckpt: str, provider: str, use_cpu: bool = True):
-        options = SessionOptions()
-        options.graph_optimization_level = GraphOptimizationLevel.ORT_ENABLE_ALL
-        options.intra_op_num_threads = int(os.getenv("RE1999_ORT_THREADS", "4"))
-        options.inter_op_num_threads = 1
-        options.enable_cpu_mem_arena = False
-        providers = [provider]
-        if use_cpu and "CPUExecutionProvider" not in providers:
-            providers.append("CPUExecutionProvider")
-        return InferenceSession(ckpt, options, providers=providers)
-
-    _open_onnx_model._re1999_tuned = True  # type: ignore[attr-defined]
-    ort_utils._open_onnx_model = _open_onnx_model
-
-
-_tune_onnx_sessions()
-
 import numpy as np
 from PIL import Image
 
@@ -69,6 +37,10 @@ from src.retrieval.review_knn import ReviewKnn
 from src.retrieval.scoring import to_confidence_percent, to_similarity_percent
 
 ROLE_CACHE_TTL = 300  # 5 分钟
+
+# 全局推理锁：ORT 会话按 CPU 核数分配线程，并发推理只会互相抢核并抬高内存峰值。
+# 用 RLock 以便 prepare_image 等已持锁的调用方可以安全地嵌套调用 predict_image。
+INFERENCE_LOCK = threading.RLock()
 
 
 @dataclass
@@ -280,35 +252,53 @@ class RecognitionService:
         原实现用 `except Exception: heads = []`，会把 HF 限流(429)之类的
         瞬时错误当成「0 个头」，进而将图片误标为已审批的无角色图。
         现在让异常向上抛，由调用方区分「检测失败」与「确实没有头」。
+
+        性能要点：
+          - 头部只检测一次（原先误检两次，其中一次在 cropper.crop 内部）
+          - 有头时整图兜底候选就是最大头的外扩裁图，直接复用其向量，
+            不再重复编码（单头图编码次数 2 → 1）
+          - 所有裁图合并为一次前向（CCIP 支持动态 batch）
+          - 全程持有全局推理锁，与预取/复核线程串行
         """
-        img = image if hasattr(image, "convert") else Image.open(image)
-        img = img.convert("RGB")
-        W, H = img.size
+        with INFERENCE_LOCK:
+            img = image if hasattr(image, "convert") else Image.open(image)
+            img = img.convert("RGB")
+            W, H = img.size
 
-        from imgutils.detect import detect_heads
-        heads = detect_heads(img)
+            heads = self.cropper.detect(img)
+            heads_sorted = sorted(
+                heads,
+                key=lambda x: (x[0][2] - x[0][0]) * (x[0][3] - x[0][1]),
+                reverse=True)
 
-        # 整图候选（作为兜底，也便于对比）
-        whole_crop, whole_status = self.cropper.crop(img)
-        whole_cands = self._rank(self.encoder.encode_one(whole_crop), top_k)
+            if heads_sorted:
+                if len(heads_sorted) > 1:
+                    whole_status = "multi_person"
+                else:
+                    whole_status = "head_crop"
+                crops = [self.cropper._expand_crop(img, h[0]) for h in heads_sorted]
+                # crops[0] 即整图兜底候选（最大头外扩图），整图与头 0 共用同一向量
+                vectors = self.encoder.encode(crops)
+                whole_cands = self._rank(vectors[0], top_k)
+            else:
+                whole_status = "whole_image"
+                crops = [img]
+                vectors = self.encoder.encode(crops)
+                whole_cands = self._rank(vectors[0], top_k)
 
-        results: list[HeadResult] = []
-        for hi, h in enumerate(
-                sorted(heads,
-                       key=lambda x: (x[0][2] - x[0][0]) * (x[0][3] - x[0][1]),
-                       reverse=True)):
-            box = h[0]
-            x0, y0, x1, y1 = (float(v) for v in box)
-            area = (x1 - x0) * (y1 - y0) / (W * H)
-            crop = self.cropper._expand_crop(img, box)
-            cands = self._rank(self.encoder.encode_one(crop), top_k)
-            results.append(HeadResult(
-                head_index=hi,
-                bbox=(x0 / W, y0 / H, (x1 - x0) / W, (y1 - y0) / H),
-                area_ratio=area,
-                crop=crop,
-                candidates=cands,
-            ))
+            results: list[HeadResult] = []
+            for hi, (h, crop, vector) in enumerate(zip(heads_sorted, crops, vectors)):
+                box = h[0]
+                x0, y0, x1, y1 = (float(v) for v in box)
+                area = (x1 - x0) * (y1 - y0) / (W * H)
+                cands = list(whole_cands) if hi == 0 else self._rank(vector, top_k)
+                results.append(HeadResult(
+                    head_index=hi,
+                    bbox=(x0 / W, y0 / H, (x1 - x0) / W, (y1 - y0) / H),
+                    area_ratio=area,
+                    crop=crop,
+                    candidates=cands,
+                ))
 
         return {
             "width": W,

@@ -181,6 +181,16 @@ kbd {
 }
 
 .role-picker label { display: block; font-size: 12px; color: var(--fg-dim); margin-bottom: 6px; }
+.role-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.role-head label { margin-bottom: 0; }
+.role-refresh {
+  padding: 2px 8px; border-radius: var(--radius); border: 1px solid var(--line);
+  background: var(--panel2); color: var(--fg-dim); cursor: pointer;
+  font-size: 11px; line-height: 1.5; white-space: nowrap;
+  transition: background .15s, border-color .15s, color .15s, opacity .15s;
+}
+.role-refresh:hover:not(:disabled) { background: #2e3340; border-color: #4a5060; color: var(--fg); }
+.role-refresh:disabled { opacity: .4; cursor: not-allowed; }
 .role-picker input {
   width: 100%; padding: 8px 10px; border-radius: var(--radius);
   border: 1px solid var(--line); background: var(--panel2); color: var(--fg);

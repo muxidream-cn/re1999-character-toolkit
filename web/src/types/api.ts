@@ -196,6 +196,14 @@ export interface RolesResponse {
   roles: Role[]
 }
 
+/** POST /api/roles/refresh 的返回：从上游同步后的角色数量。 */
+export interface RolesRefreshResponse {
+  ok: boolean
+  upstream: number
+  valid: number
+  total: number
+}
+
 export interface DraftRole {
   role_id: number
   role_name: string

@@ -10,10 +10,12 @@
 
 from __future__ import annotations
 
+import os
 from abc import ABC, abstractmethod
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
 
 class BaseEncoder(ABC):
@@ -43,33 +45,78 @@ class BaseEncoder(ABC):
         """返回用于版本校验的元信息。"""
 
 
+# CLIP 归一化参数（与 imgutils.metrics.ccip._normalize 默认值一致）
+_CCIP_MEAN = np.array([0.48145466, 0.4578275, 0.40821073], dtype=np.float32).reshape(3, 1, 1)
+_CCIP_STD = np.array([0.26862954, 0.26130258, 0.27577711], dtype=np.float32).reshape(3, 1, 1)
+_CCIP_DEFAULT_THRESHOLD = 0.17847511429108218
+_CCIP_REPO_CACHE = "models--deepghs--ccip_onnx"
+_CCIP_COMMIT = "eb2acdd29af1703388d3d0c04221add322bc9110"
+_CCIP_BATCH = max(1, int(os.environ.get("RE1999_CCIP_BATCH", "8")))
+
+
+def _to_pil_rgb(image) -> Image.Image:
+    if hasattr(image, "convert"):
+        im = image
+    else:
+        im = Image.open(image)
+    return im.convert("RGB") if im.mode != "RGB" else im
+
+
+def _ccip_preprocess(image, size: int) -> np.ndarray:
+    """与 imgutils.metrics.ccip._preprocess_image 完全一致：
+    PIL BILINEAR 直接拉伸到 size×size → CHW float32 / 255 → CLIP 归一化。
+    """
+    im = _to_pil_rgb(image).resize((size, size), resample=Image.BILINEAR)
+    data = np.asarray(im).transpose(2, 0, 1).astype(np.float32) / 255.0
+    return (data - _CCIP_MEAN) / _CCIP_STD
+
+
 class CCIPEncoder(BaseEncoder):
     """CCIP（Contrastive Anime Character Image Pre-Training）。
 
     专为「两张图里的动漫角色是否同一人」训练，是本项目的主力方案。
-    通过 imgutils 调用，底层是 ONNX。
+    直接调用 ONNX Runtime 加载 hf_cache 中的 model_feat.onnx，
+    不经过 imgutils，运行时不导入 torch（省约 650MB 内存与 5 秒启动）。
     """
 
     name = "ccip"
     score_type = "difference_lower_better"
 
     def __init__(self, model: str = "ccip-caformer-24-randaug-pruned", size: int = 384):
+        import json
+
+        from src.onnx_runtime import create_session, resolve_hf_file
+
         self.model = model
         self.size = size
-        # 触发模型加载，让失败尽早暴露
-        from imgutils.metrics import ccip_default_threshold
-
-        self.threshold = float(ccip_default_threshold(model))
+        model_path = resolve_hf_file(_CCIP_REPO_CACHE, f"{model}/model_feat.onnx", _CCIP_COMMIT)
+        self.session = create_session(model_path)
+        self.input_name = self.session.get_inputs()[0].name
+        self.output_name = self.session.get_outputs()[0].name
+        # 阈值与 imgutils ccip_default_threshold 同源：模型目录下的 metrics.json
+        self.threshold = _CCIP_DEFAULT_THRESHOLD
+        try:
+            metrics_path = resolve_hf_file(_CCIP_REPO_CACHE, f"{model}/metrics.json", _CCIP_COMMIT)
+            with metrics_path.open(encoding="utf-8") as fh:
+                self.threshold = float(json.load(fh)["threshold"])
+        except Exception:
+            pass
 
     def encode(self, images: list) -> np.ndarray:
-        from imgutils.metrics import ccip_batch_extract_features
-
-        feats = ccip_batch_extract_features(images, size=self.size, model=self.model)
-        arr = np.asarray(feats, dtype=np.float32)
+        if not images:
+            return np.zeros((0, 768), dtype=np.float32)
+        # 分块推理：批内一次前向，块大小限制在 8，控制大图集/2G 服务器的峰值内存
+        outs: list[np.ndarray] = []
+        for start in range(0, len(images), _CCIP_BATCH):
+            chunk = images[start:start + _CCIP_BATCH]
+            batch = np.stack([_ccip_preprocess(im, self.size) for im in chunk]).astype(np.float32)
+            arr = self.session.run([self.output_name], {self.input_name: batch})[0]
+            outs.append(np.asarray(arr, dtype=np.float32))
+        arr = np.concatenate(outs, axis=0)
         # CCIP 内部已归一化，这里再兜一次底
         norms = np.linalg.norm(arr, axis=1, keepdims=True)
         norms[norms == 0] = 1.0
-        return arr / norms
+        return (arr / norms).astype(np.float32)
 
     def describe(self) -> dict:
         return {

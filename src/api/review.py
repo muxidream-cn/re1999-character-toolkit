@@ -21,7 +21,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from src.api.service import RecognitionService
+from src.api.service import INFERENCE_LOCK, RecognitionService
 from src.db import (
     APPROVED_SQL,
     PENDING_REVIEW_SQL,
@@ -42,7 +42,9 @@ MIN_BOX_SIDE = 0.01  # 归一化最小边长
 MAX_IMAGE_LOCKS = 256
 _image_locks: "OrderedDict[int, threading.Lock]" = OrderedDict()
 _locks_lock = threading.Lock()
-_inference_lock = threading.Lock()
+# 与 service.predict_image 使用同一把可重入推理锁（prepare_image 持锁后还会嵌套调用 predict_image）
+_inference_lock = INFERENCE_LOCK
+
 
 
 def image_lock(image_id: int) -> threading.Lock:

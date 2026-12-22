@@ -45,6 +45,7 @@ from src.api.review import (
 )
 from src.api.service import RecognitionService
 from src.paths import resolve_image_path
+from src.roles_sync import sync_roles
 from src.db import (
     connect,
     init_db,
@@ -59,7 +60,7 @@ from src.db import (
 
 WEB_DIR = PROJECT_ROOT / "web" / "dist"
 
-app = FastAPI(title="重返未来：1999 角色识别与复核工作台", version="0.1.0")
+app = FastAPI(title="重返未来：1999 角色识别与复核工作台", version="0.2.0")
 
 # 启动时初始化数据库并拉起预取线程
 init_db().close()
@@ -112,18 +113,35 @@ def list_roles(q: str = Query("", description="搜索关键词，匹配名称/�
     return {"total": len(roles), "roles": roles}
 
 
+@app.post("/api/roles/refresh")
+def refresh_roles():
+    """手动从上游 1999 服务拉取最新角色，写库后立即刷新内存缓存。"""
+    svc = RecognitionService.get()
+    try:
+        res = sync_roles(timeout=10)
+    except Exception as e:
+        raise HTTPException(502, f"角色同步失败：{e}")
+    roles = svc.roles(force=True)
+    return {"ok": True, "upstream": res["upstream"], "valid": res["valid"],
+            "total": len(roles)}
+
+
 # ---------------------------------------------------------------- 识别（单张上传）
 
 @app.post("/api/predict")
-async def predict(file: UploadFile | None = File(None),
-                  image_id: int | None = Form(None),
-                  top_k: int = Form(5),
-                  save_crops: bool = Form(True)):
-    """对上传图片或库内图片做识别，返回每个头的候选。"""
+def predict(file: UploadFile | None = File(None),
+            image_id: int | None = Form(None),
+            top_k: int = Form(5),
+            save_crops: bool = Form(True)):
+    """对上传图片或库内图片做识别，返回每个头的候选。
+
+    定义为同步函数：FastAPI 会放进线程池执行，推理期间不阻塞事件循环
+    （复核页、打分页、/api/health 仍可响应）。推理串行由 predict_image 内部锁保证。
+    """
     svc = RecognitionService.get()
 
     if file is not None:
-        raw = await file.read()
+        raw = file.file.read()
         try:
             img = Image.open(io.BytesIO(raw)).convert("RGB")
         except Exception:
@@ -613,10 +631,10 @@ def scoring_page():
 # ---------------------------------------------------------------- 识别测试（上传 / 文件夹）
 
 @app.post("/api/test/upload")
-async def test_upload(file: UploadFile = File(...), top_k: int = Form(5)):
-    """上传单张图片做识别测试（不写数据库）。"""
+def test_upload(file: UploadFile = File(...), top_k: int = Form(5)):
+    """上传单张图片做识别测试（不写数据库）。同步函数由 FastAPI 放进线程池。"""
     from src.api import testrun as tr
-    raw = await file.read()
+    raw = file.file.read()
     try:
         return tr.recognize_upload(
             file.filename or "upload", raw, top_k=max(1, min(int(top_k), 10)))

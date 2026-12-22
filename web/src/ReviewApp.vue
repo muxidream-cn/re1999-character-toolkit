@@ -83,6 +83,12 @@ function onManualBox(b: BoxRect): void {
   void session.createManualBox(b)
 }
 
+/** 角色选择器「刷新」：从 1999 服务拉取最新角色，结果用 toast 提示。 */
+async function onRefreshRoles(q: string): Promise<void> {
+  const r = await roles.refreshRoles(q)
+  toast.show(r.message, r.ok ? "ok" : "err")
+}
+
 /* ---------------- 键盘快捷键 ----------------
  * R 重置 · X 删除框选 · N 添加框选 · M 修改位置 · 空格 完成审批
  * A 上一张 · D 下一张(列表下一张) · Q 待定 · F 标记 · T 目录
@@ -245,8 +251,10 @@ function onBeforeUnload(e: BeforeUnloadEvent): void {
         :roles-error="roles.rolesError.value"
         :draft-role="draftRole"
         :disabled="!canEditHead"
+        :refreshing="roles.refreshing.value"
         @choose="session.chooseRole"
         @search="roles.loadRoles"
+        @refresh="onRefreshRoles"
       />
 
       <DecisionBar

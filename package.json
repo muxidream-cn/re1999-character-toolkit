@@ -1,6 +1,6 @@
 {
   "name": "re1999-character-toolkit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Character recognition and human review toolkit for Reverse: 1999 (retrieval index, review workbench, training data, model release manifests).",
   "license": "MIT",

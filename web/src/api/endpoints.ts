@@ -4,6 +4,7 @@ import type {
   ImageFlagsBody,
   ReviewImagePayload,
   ReviewResponse,
+  RolesRefreshResponse,
   RolesResponse,
   Stats,
 } from "@/types/api"
@@ -22,6 +23,11 @@ export const reviewApi = {
   roles(q = ""): Promise<RolesResponse> {
     const url = q ? `/api/roles?q=${encodeURIComponent(q)}` : "/api/roles"
     return api<RolesResponse>(url)
+  },
+
+  /** 手动从上游 1999 服务同步最新角色并刷新后端缓存。 */
+  refreshRoles(): Promise<RolesRefreshResponse> {
+    return api<RolesRefreshResponse>("/api/roles/refresh", { method: "POST" })
   },
 
   stats(): Promise<Stats> {
