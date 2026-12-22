@@ -1,13 +1,13 @@
 {
   "version": "0.2.0",
-  "generatedAt": "2026-12-22T15:24:00.704Z",
-  "totalBytes": 204912407,
+  "generatedAt": "2026-12-22T15:29:01.334Z",
+  "totalBytes": 205256818,
   "model": {
     "encoder": "ccip-caformer-24-randaug-pruned",
     "dim": 768,
-    "nVectors": 3249,
+    "nVectors": 3360,
     "threshold": 0.178475,
-    "builtAt": "2026-12-21T22:14:52",
+    "builtAt": "2026-12-22T23:29:00",
     "headModel": "head_detect_v2.0_s",
     "ccipSize": 384
   },
@@ -27,14 +27,14 @@
     {
       "path": "review_model/review_embeddings.f32",
       "url": "https://github.com/muxidream-cn/re1999-character-toolkit/releases/download/v0.2.0/review_embeddings.f32",
-      "bytes": 9980928,
-      "sha256": "b47f528d9c9d26475b6d47f23a843dbd2aea47dc17cfa171c94b578b8771258c"
+      "bytes": 10321920,
+      "sha256": "a743a17a772268d8ba8f6ac862a4fcd9c7e7cb3c8bf1bbec14f736df9cbb5929"
     },
     {
       "path": "review_model/review_labels.json",
       "url": "https://github.com/muxidream-cn/re1999-character-toolkit/releases/download/v0.2.0/review_labels.json",
-      "bytes": 97848,
-      "sha256": "40e531ad90f257cf604214250a081efbda9b78f93ecd5a0bc996fc451866fd2d"
+      "bytes": 101267,
+      "sha256": "a09fd76da190d0e131b4a6c9becea6647227b0fe382acbcc83f8c6107dac7c70"
     }
   ]
 }
